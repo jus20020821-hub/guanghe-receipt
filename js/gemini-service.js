@@ -9,13 +9,14 @@
   var API_MODELS_BASE = API_ROOT + 'models/';
 
   var BASE_EXTRACTION_PROMPT = [
-    '你是台灣「廣合木業有限公司」進料單辨識專家，只辨識最上層完整單據（忽略背景重疊單據）並輸出極簡 JSON：',
+    '你是台灣「廣合木業有限公司」進料單辨識專家，只辨識最上層完整單據（忽略背景重疊單據），僅輸出單一 JSON 物件（不可加註解）：',
+    '格式：{"v":"廠商名","d":{"y":"115","m":"9","d":"30"},"i":[{"c":"木料","s":"","q":"1件","L":"13.1","W":"2.5","T":"2","B":"1","f":"h"}]}',
     '- v：抬頭出貨廠商名，去除尾端「出貨單/送貨單/進料單」，絕不填客戶「廣合」。',
-    '- d：單據日期純數字 y/m/d（民國年照實填，無填""）。',
+    '- d：單據日期純數字字串 y/m/d（民國年照實填，無填""）。',
     '- i：每行貨品一筆；忽略空白行、劃線、總計/合計、單價、總價、船號、材積、品牌(巴/IN/M)、級數(#2/#3)與簽收人：',
-    '  • c 必選："釘子"(FC/FS/CN/ST捲釘排釘鐵釘，箱/盒)、"合板"(夾板/合板/3分4分6分/4*8/mm，片/張)、"木料"(長寬厚角材板材，木業/木材廠)。',
-    '  • 若為木料：L填長(台尺如13.1/16)、W填寬(台寸如2.5/3/4.6)、T填厚(台寸如2/3/1.25)、B優先填「件」純數字(無件欄填"")，且有填L/W/T時s填""即可加速！非木料L/W/T/B全填""。',
-    '  • s：釘子/合板型號規格（不含品牌/級數）；q：數量含單位（木料有件欄優先如4件）；f：清晰"h"/略糊"m"/難認"l"。'
+    '  • c 只能填 "木料"、"釘子" 或 "合板"。',
+    '  • 木料時：L=長(台尺如"13.1"/"16")、W=寬(台寸如"2.5"/"3"/"4.6")、T=厚(台寸如"2"/"3"/"1.25")、B=優先填「件」純數字(無件欄填"")，有填L/W/T時s填""！非木料L/W/T/B全填""。',
+    '  • s：釘子/合板規格型號（如"FC38"、"4*8*12mm"）；q：數量含單位（如"6箱"、"4件"）；f：清晰"h"/略糊"m"/難認"l"。'
   ].join('\n');
 
   function buildPromptText() {
@@ -25,46 +26,6 @@
         : '';
     return hints ? BASE_EXTRACTION_PROMPT + '\n' + hints : BASE_EXTRACTION_PROMPT;
   }
-
-  var RESPONSE_SCHEMA = {
-    type: 'OBJECT',
-    properties: {
-      v: { type: 'STRING' },
-      d: {
-        type: 'OBJECT',
-        properties: {
-          y: { type: 'STRING' },
-          m: { type: 'STRING' },
-          d: { type: 'STRING' }
-        },
-        required: ['y', 'm', 'd']
-      },
-      i: {
-        type: 'ARRAY',
-        items: {
-          type: 'OBJECT',
-          properties: {
-            c: {
-              type: 'STRING',
-              enum: ['木料', '釘子', '合板']
-            },
-            s: { type: 'STRING' },
-            q: { type: 'STRING' },
-            L: { type: 'STRING' },
-            W: { type: 'STRING' },
-            T: { type: 'STRING' },
-            B: { type: 'STRING' },
-            f: {
-              type: 'STRING',
-              enum: ['h', 'm', 'l']
-            }
-          },
-          required: ['c', 's', 'q', 'L', 'W', 'T', 'B', 'f']
-        }
-      }
-    },
-    required: ['v', 'd', 'i']
-  };
 
   var EXCLUDED_KEYWORDS = [
     'embedding',
@@ -662,7 +623,7 @@
     var timeoutId = controller
       ? setTimeout(function () {
           controller.abort();
-        }, timeoutMs || 12000)
+        }, timeoutMs || 28000)
       : null;
 
     return fetch(url, {
@@ -693,7 +654,7 @@
             cancelErr.isCancelled = true;
             throw cancelErr;
           }
-          var timeoutErr = new Error('模型回應逾時（超過 ' + Math.round((timeoutMs || 12000) / 1000) + ' 秒），已自動嘗試其他更快的模型。');
+          var timeoutErr = new Error('模型回應逾時（超過 ' + Math.round((timeoutMs || 28000) / 1000) + ' 秒），已自動嘗試其他更快的模型。');
           timeoutErr.name = 'AbortError';
           timeoutErr.isTimeout = true;
           throw timeoutErr;
@@ -709,11 +670,11 @@
   }
 
   function buildExtractionPayload(base64Image, mimeType, thinkingMode) {
+    // 刻意不送 responseSchema，避免 Google 伺服器端 FSM 語法編譯造成 20~60 秒延遲與逾時
     var genConfig = {
       temperature: 0.1,
       maxOutputTokens: 1024,
-      responseMimeType: 'application/json',
-      responseSchema: RESPONSE_SCHEMA
+      responseMimeType: 'application/json'
     };
     if (thinkingMode === 'minimal') {
       genConfig.thinkingConfig = { thinkingLevel: 'minimal' };
@@ -748,7 +709,7 @@
     function attempt() {
       var mode = modes[idx++];
       var payload = buildExtractionPayload(base64Image, mimeType, mode);
-      return postGenerateContent(apiKey, modelId, payload, 12000, externalSignal).then(
+      return postGenerateContent(apiKey, modelId, payload, 28000, externalSignal).then(
         function (data) {
           saveCachedThinkingMode(modelId, mode);
           return data;
@@ -880,6 +841,22 @@
     return [primary].concat(rest).slice(0, 4);
   }
 
+  function parseJsonSafely(rawText) {
+    var text = String(rawText || '').trim();
+    try {
+      return JSON.parse(text);
+    } catch (e1) {
+      var cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+      var firstBrace = cleaned.indexOf('{');
+      var lastBrace = cleaned.lastIndexOf('}');
+      if (firstBrace !== -1 && lastBrace > firstBrace) {
+        cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+      }
+      cleaned = cleaned.replace(/,\s*([}\]])/g, '$1');
+      return JSON.parse(cleaned);
+    }
+  }
+
   function parseExtractionResponse(data, dateMode, apiMs, resolvedModel, availableModels) {
     var candidate = data && data.candidates && data.candidates[0];
     var parts = candidate && candidate.content && candidate.content.parts;
@@ -897,13 +874,7 @@
       throw new Error('AI 未回傳有效資料，請確認照片是否清晰並重試。');
     }
 
-    var parsed;
-    try {
-      parsed = JSON.parse(rawText);
-    } catch (e) {
-      var cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-      parsed = JSON.parse(cleaned);
-    }
+    var parsed = parseJsonSafely(rawText);
 
     var rawVendor = parsed.v !== undefined ? parsed.v : parsed.vendorName;
     var vendorName = cleanVendorName(rawVendor);
@@ -964,7 +935,7 @@
         function (modelId, signal) {
           return invokeWithCompatFallback(apiKey, modelId, base64Image, mimeType, signal);
         },
-        4500
+        5000
       ).then(function (outcome) {
         var apiMs = Math.round(performance.now() - startedAt);
         return parseExtractionResponse(outcome.result, dateMode, apiMs, outcome.modelId, discoveredModels);
@@ -1008,8 +979,8 @@
         });
       })
       .catch(function (err) {
-        if (err && err.name === 'AbortError') {
-          throw new Error('連線逾時，請檢查網路狀態或改選較小解析度重試。');
+        if (err && err.name === 'AbortError' && (!err.message || err.message === 'The operation was aborted.')) {
+          throw new Error('連線逾時，請檢查網路狀態或稍後重試。');
         }
         if (err && err.message === 'Failed to fetch') {
           throw new Error('無法連線至 Google Gemini API，請確認網路連線是否正常。');
@@ -1069,6 +1040,8 @@
     formatLumberSpec: formatLumberSpec,
     normalizeAndMergeItems: normalizeAndMergeItems,
     cleanVendorName: cleanVendorName,
-    getPreferredThinkingModes: getPreferredThinkingModes
+    getPreferredThinkingModes: getPreferredThinkingModes,
+    parseJsonSafely: parseJsonSafely,
+    buildExtractionPayload: buildExtractionPayload
   };
 })(window);
