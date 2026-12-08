@@ -1,0 +1,18 @@
+{
+  "name": "廣合木業｜進料單 AI 辨識系統",
+  "short_name": "廣合進料辨識",
+  "description": "上傳進料單照片，3 秒內自動識別並填入廣合木業有限公司採購驗收單",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f1ec",
+  "theme_color": "#1e293b",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

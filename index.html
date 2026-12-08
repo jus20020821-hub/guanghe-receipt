@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e293b" />
+  <meta name="description" content="廣合木業有限公司｜進料單 AI 極速辨識與採購驗收單自動填寫 PWA" />
+  <title>廣合木業｜進料單 AI 辨識系統</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/icon.svg" />
+  <link rel="stylesheet" href="css/style.css?v=9" />
+  <link rel="stylesheet" href="css/print-form.css?v=9" />
+</head>
+<body>
+  <!-- 專屬連結／通行碼鎖定畫面 -->
+  <div id="auth-lock-screen" class="auth-lock-screen hidden no-print" role="dialog" aria-modal="true" aria-labelledby="auth-lock-title">
+    <div class="auth-lock-card">
+      <div class="brand-mark auth-brand-mark" aria-hidden="true">廣合</div>
+      <h2 id="auth-lock-title">此系統僅限授權連結存取</h2>
+      <p class="auth-lock-desc">請使用完整專屬分享連結開啟，或輸入通行密鑰解鎖（解鎖一次後此裝置將自動記住）：</p>
+      <form id="auth-unlock-form" class="auth-unlock-form">
+        <input type="password" id="input-auth-passcode" placeholder="請輸入專屬通行密鑰" autocomplete="off" required />
+        <button type="submit" class="btn btn-primary">解鎖進入</button>
+      </form>
+      <p id="auth-lock-error" class="auth-lock-error hidden">通行密鑰不正確，請確認分享連結是否完整。</p>
+    </div>
+  </div>
+
+  <!-- 頂部導覽列（列印時隱藏） -->
+  <header class="app-header no-print">
+    <div class="header-left">
+      <div class="brand-mark" aria-hidden="true">廣合</div>
+      <div class="brand-text">
+        <h1>進料單 AI 辨識系統</h1>
+        <p class="subtitle">木料・釘子・合板 → 自動填入採購驗收單</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="btn-mobile-connect" class="btn btn-secondary hidden" title="顯示手機連線固定網址與 QR Code">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+          <line x1="12" y1="18" x2="12.01" y2="18"></line>
+        </svg>
+        <span>手機連線</span>
+      </button>
+      <button type="button" id="btn-api-status" class="btn btn-ghost status-pill" title="設定 Gemini API Key">
+        <span class="status-dot" id="api-status-dot"></span>
+        <span id="api-status-text">設定 API Key</span>
+      </button>
+      <button type="button" id="btn-demo" class="btn btn-secondary" title="載入榮廷工業社範例進料單資料">
+        載入範例
+      </button>
+      <button type="button" id="btn-print" class="btn btn-primary" title="列印或另存為 A4 PDF">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 6 2 18 2 18 9"></polyline>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+          <rect x="6" y="14" width="12" height="8"></rect>
+        </svg>
+        <span>列印 / 存 PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主要工作區 -->
+  <main class="workspace">
+    <!-- 左側：上傳、辨識狀態與原圖對照（列印時隱藏） -->
+    <aside class="control-panel no-print">
+      <!-- 上傳卡片 -->
+      <section class="card upload-card">
+        <div class="card-header">
+          <h2>1. 上傳或拍攝進料單</h2>
+          <span class="badge badge-neutral">支援 Ctrl+V 貼上</span>
+        </div>
+
+        <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="點擊或拖曳進料單圖片上傳">
+          <div class="drop-zone-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </div>
+          <p class="drop-zone-title">拖曳進料單圖片到此處，或點擊選擇</p>
+          <p class="drop-zone-hint">自動壓縮加速，目標 3 秒內辨識並自動分類品名</p>
+        </div>
+
+        <div class="upload-buttons">
+          <label class="btn btn-amber upload-btn-label" for="input-camera">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <span>拍照辨識</span>
+          </label>
+          <input type="file" id="input-camera" accept="image/*" capture="environment" hidden />
+
+          <label class="btn btn-outline upload-btn-label" for="input-file">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+            <span>選擇照片</span>
+          </label>
+          <input type="file" id="input-file" accept="image/*" hidden />
+        </div>
+
+        <!-- 辨識狀態條 -->
+        <div id="status-banner" class="status-banner hidden" role="status" aria-live="polite">
+          <div class="status-banner-main">
+            <span id="status-spinner" class="spinner hidden" aria-hidden="true"></span>
+            <span id="status-message">準備中...</span>
+          </div>
+          <span id="status-timer" class="status-timer"></span>
+        </div>
+      </section>
+
+      <!-- 原圖對照預覽卡片 -->
+      <section id="preview-card" class="card preview-card hidden">
+        <div class="card-header">
+          <h2>原圖對照核對</h2>
+          <div class="preview-tools">
+            <button type="button" id="btn-rotate" class="btn-icon" title="旋轉 90 度">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span>旋轉</span>
+            </button>
+            <button type="button" id="btn-rescan" class="btn-icon btn-icon-accent" title="用目前角度重新辨識">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="1 4 1 10 7 10"></polyline>
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+              </svg>
+              <span>重新辨識</span>
+            </button>
+          </div>
+        </div>
+        <div class="preview-image-wrap" id="preview-image-wrap" title="點擊放大檢視原圖">
+          <img id="preview-image" alt="上傳的進料單預覽圖" />
+          <span class="zoom-hint">點擊放大</span>
+        </div>
+        <div id="compression-meta" class="meta-text"></div>
+      </section>
+
+      <!-- 品名分類摘要與操作說明 -->
+      <section class="card legend-card">
+        <div class="card-header">
+          <h2>自動分類規則</h2>
+        </div>
+        <div class="category-pills">
+          <div class="cat-pill">
+            <strong>木料</strong>
+            <span>松木・杉木・柳安・角材・板料・才/支</span>
+          </div>
+          <div class="cat-pill">
+            <strong>釘子</strong>
+            <span>FC/FS/CN/ST 捲釘・排釘・鐵釘・箱/盒</span>
+          </div>
+          <div class="cat-pill">
+            <strong>合板</strong>
+            <span>夾板・木心板・3分/4分/6分・4×8・片/張</span>
+          </div>
+        </div>
+        <p class="legend-note">
+          <span class="review-swatch"></span> 淡黃色標示代表 AI 辨識信心較低的手寫欄位，請核對後微調（列印時自動去除底色）。
+        </p>
+      </section>
+    </aside>
+
+    <!-- 右側：1:1 廣合木業有限公司 採購驗收單 -->
+    <section class="form-stage">
+      <div class="form-toolbar no-print">
+        <div class="form-toolbar-left">
+          <span class="toolbar-title">2. 採購驗收單預覽與微調</span>
+          <span class="toolbar-hint">點擊表格任一格即可直接修改</span>
+        </div>
+        <div class="form-toolbar-actions">
+          <button type="button" id="btn-add-row" class="btn btn-sm btn-outline">+ 新增一列</button>
+          <button type="button" id="btn-clear-form" class="btn btn-sm btn-danger-ghost">清空表單</button>
+        </div>
+      </div>
+
+      <!-- A4 紙張預覽容器 -->
+      <div class="paper-scroll-wrap">
+        <article id="acceptance-sheet" class="acceptance-sheet" aria-label="廣合木業有限公司 採購驗收單">
+          <header class="sheet-title-block">
+            <h2 class="company-title">廣合木業有限公司</h2>
+            <h3 class="doc-title">採購驗收單</h3>
+          </header>
+
+          <div class="sheet-outer-frame">
+            <!-- 上半部基本資料表（4欄結構） -->
+            <table class="form-table form-header-table" cellspacing="0" cellpadding="0">
+              <colgroup>
+                <col class="col-h-label-1" />
+                <col class="col-h-val-1" />
+                <col class="col-h-label-2" />
+                <col class="col-h-val-2" />
+              </colgroup>
+              <tbody>
+                <tr>
+                  <th scope="row" class="cell-label">廠商名稱</th>
+                  <td class="cell-input">
+                    <input type="text" id="field-vendor-name" class="sheet-input text-center" aria-label="廠商名稱" autocomplete="off" />
+                  </td>
+                  <th scope="row" class="cell-label cell-two-line">廠商電話<br />聯絡人</th>
+                  <td class="cell-input">
+                    <input type="text" id="field-vendor-contact" class="sheet-input text-center" aria-label="廠商電話與聯絡人" autocomplete="off" />
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row" class="cell-label">訂貨日期</th>
+                  <td class="cell-date">
+                    <div class="date-group">
+                      <input type="text" id="field-order-year" class="date-input date-year" inputmode="numeric" maxlength="4" aria-label="訂貨年" />
+                      <span>年</span>
+                      <input type="text" id="field-order-month" class="date-input date-md" inputmode="numeric" maxlength="2" aria-label="訂貨月" />
+                      <span>月</span>
+                      <input type="text" id="field-order-day" class="date-input date-md" inputmode="numeric" maxlength="2" aria-label="訂貨日" />
+                      <span>日</span>
+                    </div>
+                  </td>
+                  <th scope="row" class="cell-label">收貨日期</th>
+                  <td class="cell-date">
+                    <div class="date-group">
+                      <input type="text" id="field-receipt-year" class="date-input date-year" inputmode="numeric" maxlength="4" aria-label="收貨年" />
+                      <span>年</span>
+                      <input type="text" id="field-receipt-month" class="date-input date-md" inputmode="numeric" maxlength="2" aria-label="收貨月" />
+                      <span>月</span>
+                      <input type="text" id="field-receipt-day" class="date-input date-md" inputmode="numeric" maxlength="2" aria-label="收貨日" />
+                      <span>日</span>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            <!-- 下半部明細與簽核表（6欄結構） -->
+            <table class="form-table form-body-table" cellspacing="0" cellpadding="0">
+              <colgroup>
+                <col class="col-b-name" />
+                <col class="col-b-spec" />
+                <col class="col-b-qty" />
+                <col class="col-b-check" />
+                <col class="col-b-data" />
+                <col class="col-b-note" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col" rowspan="2" class="cell-label">品名</th>
+                  <th scope="col" rowspan="2" class="cell-label">規格</th>
+                  <th scope="col" rowspan="2" class="cell-label">數量</th>
+                  <th scope="colgroup" colspan="2" class="cell-label cell-inspect-top">進料檢驗</th>
+                  <th scope="col" rowspan="2" class="cell-label">備註</th>
+                </tr>
+                <tr>
+                  <th scope="col" class="cell-label cell-inspect-sub">○/╳</th>
+                  <th scope="col" class="cell-label cell-inspect-sub">數據</th>
+                </tr>
+              </thead>
+              <tbody id="items-tbody">
+                <!-- 由 form-controller.js 動態產生預設 10 列 -->
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="2" rowspan="4" class="vendor-sign-cell">
+                    <div class="vendor-sign-inner">
+                      <div class="vendor-sign-top">廠商回簽：</div>
+                      <div class="vendor-sign-bottom">
+                        請於
+                        <input type="text" id="field-reply-year" class="date-input date-year-sm" inputmode="numeric" maxlength="4" aria-label="回覆年" />年
+                        <input type="text" id="field-reply-month" class="date-input date-md-sm" inputmode="numeric" maxlength="2" aria-label="回覆月" />月
+                        <input type="text" id="field-reply-day" class="date-input date-md-sm" inputmode="numeric" maxlength="2" aria-label="回覆日" />日前回覆，逾期此單作廢。
+                      </div>
+                    </div>
+                  </td>
+                  <th scope="row" class="cell-label sign-label">批示</th>
+                  <td colspan="3" class="cell-input">
+                    <input type="text" id="field-sign-approve" class="sheet-input" aria-label="批示" />
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row" class="cell-label sign-label">審核</th>
+                  <td colspan="3" class="cell-input">
+                    <input type="text" id="field-sign-review" class="sheet-input" aria-label="審核" />
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row" class="cell-label sign-label">採購人</th>
+                  <td colspan="3" class="cell-input">
+                    <input type="text" id="field-sign-buyer" class="sheet-input" aria-label="採購人" />
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row" class="cell-label sign-label">驗收人</th>
+                  <td colspan="3" class="cell-input">
+                    <input type="text" id="field-sign-receiver" class="sheet-input" aria-label="驗收人" />
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- API 設定彈窗 -->
+  <div id="settings-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settings-modal-title">AI 辨識設定（Gemini API）</h2>
+        <button type="button" id="btn-close-settings" class="btn-close" aria-label="關閉視窗">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-field">
+          <label for="input-api-key">Gemini API Key</label>
+          <div class="input-with-action">
+            <input type="password" id="input-api-key" placeholder="請貼上 AIza... 開頭的金鑰" autocomplete="off" />
+            <button type="button" id="btn-toggle-key" class="btn btn-sm btn-outline">顯示</button>
+          </div>
+          <p class="field-help">
+            金鑰僅保存在您這台裝置的瀏覽器中，不會傳送到任何第三方伺服器。
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">前往 Google AI Studio 免費申請金鑰 ↗</a>
+          </p>
+        </div>
+
+        <div class="form-field">
+          <label for="select-model">辨識模型</label>
+          <div class="input-with-action">
+            <select id="select-model">
+              <option value="auto">自動偵測此金鑰最快的 Flash 模型（推薦）</option>
+              <option value="gemini-flash-latest">gemini-flash-latest（Google 最新 Flash 別名）</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+            </select>
+            <button type="button" id="btn-refresh-models" class="btn btn-sm btn-outline" title="從 Google AI Studio 載入此金鑰可用的模型清單">載入清單</button>
+          </div>
+          <p class="field-help" id="model-list-hint">點擊「測試連線」或「載入清單」會自動同步您金鑰目前可用的模型。</p>
+        </div>
+
+        <div class="form-field-row">
+          <div class="form-field">
+            <label for="select-date-mode">收貨日期格式</label>
+            <select id="select-date-mode">
+              <option value="roc">統一轉為民國年（如 115 年 9 月 30 日）</option>
+              <option value="raw">保留進料單原始年份</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="select-max-dim">壓縮解析度</label>
+            <select id="select-max-dim">
+              <option value="1280">1280px（推薦，速度與清晰最佳平衡）</option>
+              <option value="1600">1600px（字跡極細時選用）</option>
+              <option value="1024">1024px（弱網路最速）</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="test-result" class="test-result hidden"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="btn-test-api" class="btn btn-outline">測試連線</button>
+        <div class="modal-footer-right">
+          <button type="button" id="btn-cancel-settings" class="btn btn-ghost">取消</button>
+          <button type="button" id="btn-save-settings" class="btn btn-primary">儲存設定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 手機連線與 QR Code 彈窗（僅本機電腦管理端使用） -->
+  <div id="mobile-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="mobile-modal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="mobile-modal-title">手機即時連動連線（檔案 100% 留在本機）</h2>
+        <button type="button" id="btn-close-mobile" class="btn-close" aria-label="關閉視窗">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <p id="mobile-modal-intro" class="mobile-intro">
+          只要這台電腦開機並啟動 <code>start.bat</code>，您在 <code>d:\TEST</code> 的任何程式更新，手機重新整理都會<strong>立即同步</strong>；且僅限持有下方完整連結的人才能進入。
+        </p>
+
+        <div id="connect-grid" class="connect-grid">
+          <!-- 外出 4G/5G 永久固定 HTTPS 網址 -->
+          <div class="connect-card">
+            <div class="connect-card-head">
+              <h3 id="public-card-title">外出 4G/5G 永久固定網址</h3>
+              <span id="badge-public-status" class="badge badge-neutral">偵測中...</span>
+            </div>
+
+            <div id="public-ready-box" class="hidden">
+              <div class="qr-box">
+                <canvas id="qr-public" aria-label="永久固定網址 QR Code"></canvas>
+              </div>
+              <div class="input-with-action">
+                <input type="text" id="input-public-url" readonly />
+                <button type="button" id="btn-copy-public" class="btn btn-sm btn-primary">複製</button>
+              </div>
+              <p id="public-url-help" class="field-help">手機免裝 VPN、支援 Safari / Chrome 加入主畫面變成 App。</p>
+            </div>
+
+            <div id="public-setup-box" class="setup-guide-box hidden">
+              <p class="setup-guide-title">尚未開通永久固定 HTTPS 網址</p>
+              <ol class="setup-steps">
+                <li>雙擊資料夾內的 <code>setup-mobile-url.bat</code>（免上傳檔案，僅在本機開加密通道）。</li>
+                <li>用 Google 帳號免費登入 Tailscale，並依畫面指引開啟 HTTPS。</li>
+                <li>完成後點下方「重新偵測」即會出現永久固定的 <code>https://*.ts.net</code> 網址與 QR Code。</li>
+              </ol>
+            </div>
+          </div>
+
+          <!-- 同 Wi-Fi 區網直連 -->
+          <div id="lan-connect-card" class="connect-card">
+            <div class="connect-card-head">
+              <h3>同 Wi-Fi 區網直連</h3>
+              <span id="badge-lan-status" class="badge badge-neutral">偵測中...</span>
+            </div>
+
+            <div id="lan-ready-box" class="hidden">
+              <div class="qr-box">
+                <canvas id="qr-lan" aria-label="同 Wi-Fi 區網網址 QR Code"></canvas>
+              </div>
+              <div class="input-with-action">
+                <input type="text" id="input-lan-url" readonly />
+                <button type="button" id="btn-copy-lan" class="btn btn-sm btn-outline">複製</button>
+              </div>
+              <p class="field-help">手機與電腦連同一個 Wi-Fi 即可掃碼直連（首次需放行防火牆 8080 埠）。</p>
+            </div>
+
+            <div id="lan-unavailable-box" class="setup-guide-box hidden">
+              <p class="setup-guide-title">尚未偵測到區網 Wi-Fi IP</p>
+              <p class="field-help">請確認電腦已連上公司或家裡 Wi-Fi / 網路線後點擊「重新偵測」。</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="mobile-modal-notice" class="test-result hidden"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="btn-rotate-key" class="btn btn-sm btn-danger-ghost" title="產生新密鑰並立刻作廢舊的分享網址">更換密鑰（作廢舊連結）</button>
+        <div class="modal-footer-right">
+          <button type="button" id="btn-refresh-connect" class="btn btn-outline">重新偵測</button>
+          <button type="button" id="btn-done-mobile" class="btn btn-primary">完成</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 原圖放大檢視燈箱 -->
+  <div id="lightbox-modal" class="lightbox-backdrop hidden no-print" role="dialog" aria-modal="true" aria-label="進料單原圖放大檢視">
+    <button type="button" id="btn-close-lightbox" class="lightbox-close" aria-label="關閉放大檢視">&times;</button>
+    <img id="lightbox-image" alt="進料單放大圖" />
+  </div>
+
+  <!-- 模組腳本（相容 file:// 與 http(s)://） -->
+  <script src="js/auth-gate.js?v=9"></script>
+  <script src="js/image-utils.js?v=9"></script>
+  <script src="js/gemini-service.js?v=9"></script>
+  <script src="js/form-controller.js?v=9"></script>
+  <script src="js/qrcode.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
+</body>
+</html>

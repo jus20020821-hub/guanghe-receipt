@@ -1,0 +1,331 @@
+/* ==========================================================================
+   廣合木業有限公司 採購驗收單 - 1:1 紙本還原與 A4 列印樣式
+   ========================================================================== */
+
+.acceptance-sheet {
+  width: 210mm;
+  min-height: 286mm;
+  margin: 0 auto;
+  padding: 16mm 15mm 14mm;
+  background: #ffffff;
+  color: #000000;
+  box-shadow: var(--shadow-paper);
+  border-radius: 2px;
+  font-family: "Microsoft JhengHei", "PMingLiU", "Noto Sans TC", sans-serif;
+}
+
+/* 標題區 */
+.sheet-title-block {
+  text-align: center;
+  margin-bottom: 5mm;
+}
+
+.company-title {
+  margin: 0 0 2.5mm;
+  font-size: 20pt;
+  font-weight: 500;
+  letter-spacing: 1.5px;
+  line-height: 1.2;
+  color: #000000;
+}
+
+.doc-title {
+  margin: 0;
+  font-size: 18pt;
+  font-weight: 400;
+  letter-spacing: 1.5px;
+  line-height: 1.2;
+  color: #000000;
+}
+
+/* 雙框線外框（還原原版粗外框＋細內線效果） */
+.sheet-outer-frame {
+  border: 2.5px solid #000000;
+  padding: 1.5px;
+  background: #ffffff;
+}
+
+/* 共用表格基礎 */
+.form-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: #000000;
+}
+
+.form-table th,
+.form-table td {
+  border: 1px solid #000000;
+  padding: 0;
+  vertical-align: middle;
+  font-weight: 400;
+  font-size: 13pt;
+  line-height: 1.3;
+  color: #000000;
+}
+
+/* 上下兩張表無縫銜接 */
+.form-header-table td,
+.form-header-table th {
+  border-bottom: none;
+}
+
+.form-header-table tr:first-child td,
+.form-header-table tr:first-child th {
+  border-bottom: 1px solid #000000;
+}
+
+/* 上半部 4 欄比例（比對原圖） */
+.col-h-label-1 { width: 25%; }
+.col-h-val-1   { width: 25%; }
+.col-h-label-2 { width: 25%; }
+.col-h-val-2   { width: 25%; }
+
+.form-header-table tr:first-child {
+  height: 14.5mm;
+}
+
+.form-header-table tr:nth-child(2) {
+  height: 12mm;
+}
+
+/* 下半部 6 欄比例（比對原圖：品名20% / 規格20% / 數量20% / ○/╳10% / 數據10% / 備註20%） */
+.col-b-name  { width: 20%; }
+.col-b-spec  { width: 20%; }
+.col-b-qty   { width: 20%; }
+.col-b-check { width: 10%; }
+.col-b-data  { width: 10%; }
+.col-b-note  { width: 20%; }
+
+.cell-label {
+  text-align: center;
+  padding: 1.5mm 2mm !important;
+  user-select: none;
+}
+
+.cell-two-line {
+  line-height: 1.35 !important;
+}
+
+.cell-inspect-top {
+  height: 6.5mm;
+  font-size: 12pt !important;
+}
+
+.cell-inspect-sub {
+  height: 6.5mm;
+  font-size: 11.5pt !important;
+}
+
+/* 明細列高度（預設 10 列完美鋪滿 A4） */
+.form-body-table tbody tr {
+  height: 14mm;
+}
+
+/* 行內輸入框與下拉選單 */
+.cell-input {
+  position: relative;
+}
+
+.sheet-input,
+.sheet-select {
+  width: 100%;
+  height: 100%;
+  min-height: 10mm;
+  border: none;
+  background: transparent;
+  padding: 1mm 2mm;
+  font-family: inherit;
+  font-size: 13pt;
+  color: #000000;
+  outline: none;
+  transition: background-color 0.12s ease;
+}
+
+.sheet-input.text-center {
+  text-align: center;
+}
+
+.sheet-input:hover,
+.sheet-select:hover {
+  background-color: rgba(245, 158, 11, 0.08);
+}
+
+.sheet-input:focus,
+.sheet-select:focus {
+  background-color: rgba(254, 243, 199, 0.55);
+}
+
+.sheet-select {
+  text-align: center;
+  text-align-last: center;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #94a3b8 50%),
+    linear-gradient(135deg, #94a3b8 50%, transparent 50%);
+  background-position: calc(100% - 12px) center, calc(100% - 7px) center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 18px;
+}
+
+/* 日期組合欄（右對齊「年 月 日」） */
+.cell-date {
+  padding: 0 2mm !important;
+}
+
+.date-group {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  font-size: 12pt;
+  white-space: nowrap;
+}
+
+.date-input {
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12pt;
+  color: #000000;
+  text-align: center;
+  padding: 1px;
+  outline: none;
+  border-radius: 2px;
+}
+
+.date-input:hover {
+  background-color: rgba(245, 158, 11, 0.08);
+}
+
+.date-input:focus {
+  background-color: rgba(254, 243, 199, 0.65);
+}
+
+.date-year {
+  width: 38px;
+}
+
+.date-md {
+  width: 22px;
+}
+
+/* AI 低信心度標記（僅於螢幕顯示） */
+.needs-review {
+  background-color: #fef3c7 !important;
+  box-shadow: inset 0 0 0 1.5px #f59e0b;
+}
+
+/* 表尾簽核區 */
+.form-body-table tfoot tr {
+  height: 10.5mm;
+}
+
+.sign-label {
+  font-size: 12.5pt !important;
+}
+
+.vendor-sign-cell {
+  vertical-align: top !important;
+  padding: 2mm 2.5mm !important;
+  text-align: left;
+}
+
+.vendor-sign-inner {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 38mm;
+}
+
+.vendor-sign-top {
+  font-size: 12.5pt;
+}
+
+.vendor-sign-bottom {
+  font-size: 11.5pt;
+  line-height: 1.45;
+}
+
+.date-year-sm {
+  width: 28px;
+  font-size: 11.5pt;
+}
+
+.date-md-sm {
+  width: 20px;
+  font-size: 11.5pt;
+}
+
+/* ==========================================================================
+   A4 單頁列印專屬規則
+   ========================================================================== */
+@page {
+  size: A4 portrait;
+  margin: 10mm 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100%;
+    height: auto;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .workspace {
+    display: block !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .form-stage,
+  .paper-scroll-wrap {
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .acceptance-sheet {
+    width: 100% !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 4mm 2mm 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .sheet-select {
+    background-image: none !important;
+    padding-right: 2mm !important;
+  }
+
+  .sheet-input,
+  .sheet-select,
+  .date-input {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .needs-review {
+    background-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .form-body-table tbody tr {
+    height: 13.8mm;
+  }
+}
