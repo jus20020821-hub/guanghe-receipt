@@ -9,34 +9,13 @@
   var API_MODELS_BASE = API_ROOT + 'models/';
 
   var EXTRACTION_PROMPT = [
-    '你是台灣木業公司「廣合木業有限公司」的資深進料單／送貨單／出貨單辨識專家。',
-    '請仔細辨識這張進料單（含印刷與手寫繁體中文／英數字），並嚴格輸出 JSON。',
-    '',
-    '【重要前提】',
-    '- 若照片中有多張單據重疊（例如底下壓著另一張出貨單露出一角），只辨識「最上層完整的那一張單據」，完全忽略背景露出的其他單據。',
-    '',
-    '【欄位擷取規則】',
-    '1. vendorName（廠商名稱）：',
-    '   - 擷取單據最上方抬頭印製或蓋章的「出貨廠商公司名稱」（例如：松敬木業有限公司、榮廷工業社）。',
-    '   - 去掉標題結尾的「出貨單」「送貨單」「進料單」等字樣；絕對不要填客戶名稱「廣合」或「廣合木業」。',
-    '2. receiptDate（收貨日期）：',
-    '   - 擷取單據上的日期，分別填入 year、month、day（純數字字串，例如 115、9、30）。',
-    '   - 台灣單據常為民國年（如 114、115），請照實擷取；若無日期則留空字串。',
-    '3. items（進料明細陣列）：',
-    '   - 每一行有填寫貨品的明細輸出一筆；嚴格忽略空白行、劃掉空白的斜線、最底部的「總計／合計」列（如「總計：11件 15208.22才」）、單價與總價、船號、材積、品牌（如 巴、IN、M）、級數（如 #2、#3）以及底部簽收人姓名（如「陳相光」）。',
-    '   - category（品名）必須且只能從以下三類擇一自動判斷：',
-    '     • "釘子"：氣動釘、捲釘、排釘、碼釘、蚊釘、鐵釘、鋼釘、螺絲等五金緊固件；常見型號前綴如 FC、FS、CN、ST、F、N、T、J、K（例：FC38、FS51、CN55、CN70）；單位常為箱、盒、捲、支、公斤；或出貨廠商為工業社／五金／製釘廠。',
-    '     • "合板"：夾板、合板、木心板、OSB、密底板、塑合板；常見規格含「分」（如 3分、4分、6分）、厚度 mm（9mm、12mm、15mm、18mm）或板面尺寸 4*8、3*6、4×8；單位常為片、張、件、棧板。',
-    '     • "木料"：原木、角材、板材、棧板料、枕木、松木、杉木、柳安、雜木等實木料；常見規格分為「長、寬、厚」（台尺／台寸），廠商名稱常含「木業」「木材」。',
-    '   - 針對「木料」的結構化欄位（非常重要）：',
-    '     • lumberLength：填入「長」欄位的原始數字（台尺，保留小數如 "13.1"、"13.2"、"16"、"12"）。',
-    '     • lumberWidth：填入「寬」欄位的原始數字（台寸，如 "2.5"、"3"、"4.6"）。',
-    '     • lumberThickness：填入「厚」欄位的原始數字（台寸，如 "2"、"3"、"1.25"）。',
-    '     • lumberBundles：若數量同時有「片」與「件」，優先填入「件」欄位的純數字（如 "1"、"4"），切勿把「片」或「材積」當作件數！若單據完全沒有「件」欄則填 ""。',
-    '     • 若非木料（釘子、合板），以上四個 lumber* 欄位一律填 "" 空字串。',
-    '   - spec（規格）：保留單據上填寫的型號或尺寸規格（釘子／合板如 FC38、FS51、4*8*12mm；木料也可簡寫如 13.1尺2x2.5，系統會再依 lumber* 欄位做精準換算）。不要把品牌或級數寫進 spec。',
-    '   - quantity（數量）：完整保留數量與單位（釘子如 6箱、10箱；木料有件欄優先填 1件、4件）。',
-    '   - confidence：若字跡清晰無疑問填 "high"，略有模糊填 "medium"，難以辨認填 "low"。'
+    '你是台灣「廣合木業有限公司」進料單辨識專家，請辨識最上層完整單據（忽略背景重疊單據）並輸出 JSON。',
+    '1. vendorName：抬頭出貨廠商名稱，去除尾端「出貨單/送貨單/進料單」，絕不填客戶「廣合」。',
+    '2. receiptDate：單據日期純數字 year/month/day（民國年照實填，無日期填 ""）。',
+    '3. items：每行貨品一筆；忽略空白行、劃線、總計/合計、單價、總價、船號、材積、品牌(巴/IN/M)、級數(#2/#3)與簽收人。',
+    '   - category 必選其一："釘子"(FC/FS/CN/ST捲釘排釘鐵釘，箱/盒)、"合板"(夾板/合板/3分4分6分/4*8/mm，片/張)、"木料"(長寬厚角材板材，木業/木材廠)。',
+    '   - 若為木料：lumberLength填「長」(台尺如13.1/16)、lumberWidth填「寬」(台寸如2.5/3/4.6)、lumberThickness填「厚」(台寸如2/3/1.25)、lumberBundles優先填「件」純數字(無件欄填"")。非木料四欄皆填""。',
+    '   - spec：型號或規格（不含品牌/級數）；quantity：數量含單位（木料有件欄優先填如4件）；confidence："high"/"medium"/"low"。'
   ].join('\n');
 
   var RESPONSE_SCHEMA = {
@@ -594,13 +573,80 @@
     return '木料';
   }
 
-  function postGenerateContent(apiKey, modelId, payload, timeoutMs) {
+  var THINKING_MODE_CACHE_KEY = 'guanghe_thinking_mode_v1';
+  var thinkingModeCache = (function loadThinkingCache() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        var raw = localStorage.getItem(THINKING_MODE_CACHE_KEY);
+        if (raw) return JSON.parse(raw) || {};
+      }
+    } catch (e) {
+      // ignore
+    }
+    return {};
+  })();
+
+  function saveCachedThinkingMode(modelId, mode) {
+    if (!modelId || !mode) return;
+    thinkingModeCache[modelId] = mode;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(THINKING_MODE_CACHE_KEY, JSON.stringify(thinkingModeCache));
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  /**
+   * 依 Gemini 模型世代決定最快的低／零思考參數順序，避免 Gemini 3 吃 400 後退回長推理（25s+）
+   */
+  function getPreferredThinkingModes(modelId) {
+    var lower = String(modelId || '').toLowerCase();
+    var defaults;
+    if (lower.indexOf('gemini-2.0') === 0 || lower.indexOf('gemini-1.5') === 0) {
+      defaults = ['none'];
+    } else if (lower.indexOf('gemini-2.5') === 0) {
+      defaults = ['budget0', 'none'];
+    } else {
+      // Gemini 3.x / 4.x / gemini-flash-latest：優先使用官方 minimal 思考層級
+      defaults = ['minimal', 'low', 'budget0', 'none'];
+    }
+
+    var cached = thinkingModeCache[modelId];
+    if (cached && defaults.indexOf(cached) !== -1 && defaults[0] !== cached) {
+      return [cached].concat(
+        defaults.filter(function (m) {
+          return m !== cached;
+        })
+      );
+    }
+    return defaults;
+  }
+
+  function postGenerateContent(apiKey, modelId, payload, timeoutMs, externalSignal) {
     var url = API_MODELS_BASE + encodeURIComponent(modelId) + ':generateContent';
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var abortedByExternal = false;
+    var onExternalAbort = null;
+
+    if (controller && externalSignal) {
+      if (externalSignal.aborted) {
+        abortedByExternal = true;
+        controller.abort();
+      } else if (typeof externalSignal.addEventListener === 'function') {
+        onExternalAbort = function () {
+          abortedByExternal = true;
+          controller.abort();
+        };
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
     var timeoutId = controller
       ? setTimeout(function () {
           controller.abort();
-        }, timeoutMs || 18000)
+        }, timeoutMs || 12000)
       : null;
 
     return fetch(url, {
@@ -625,7 +671,13 @@
       })
       .catch(function (err) {
         if (err && err.name === 'AbortError') {
-          var timeoutErr = new Error('模型回應逾時（超過 ' + Math.round((timeoutMs || 18000) / 1000) + ' 秒），已自動嘗試其他更快的模型。');
+          if (abortedByExternal) {
+            var cancelErr = new Error('已由更快的備援模型搶先完成');
+            cancelErr.name = 'AbortError';
+            cancelErr.isCancelled = true;
+            throw cancelErr;
+          }
+          var timeoutErr = new Error('模型回應逾時（超過 ' + Math.round((timeoutMs || 12000) / 1000) + ' 秒），已自動嘗試其他更快的模型。');
           timeoutErr.name = 'AbortError';
           timeoutErr.isTimeout = true;
           throw timeoutErr;
@@ -634,17 +686,24 @@
       })
       .finally(function () {
         if (timeoutId) clearTimeout(timeoutId);
+        if (externalSignal && onExternalAbort && typeof externalSignal.removeEventListener === 'function') {
+          externalSignal.removeEventListener('abort', onExternalAbort);
+        }
       });
   }
 
-  function buildExtractionPayload(base64Image, mimeType, includeThinkingBudgetZero) {
+  function buildExtractionPayload(base64Image, mimeType, thinkingMode) {
     var genConfig = {
       temperature: 0.1,
       maxOutputTokens: 1024,
       responseMimeType: 'application/json',
       responseSchema: RESPONSE_SCHEMA
     };
-    if (includeThinkingBudgetZero) {
+    if (thinkingMode === 'minimal') {
+      genConfig.thinkingConfig = { thinkingLevel: 'minimal' };
+    } else if (thinkingMode === 'low') {
+      genConfig.thinkingConfig = { thinkingLevel: 'low' };
+    } else if (thinkingMode === 'budget0') {
       genConfig.thinkingConfig = { thinkingBudget: 0 };
     }
     return {
@@ -666,16 +725,143 @@
     };
   }
 
-  function invokeWithCompatFallback(apiKey, modelId, base64Image, mimeType) {
-    var payloadWithThinkingOff = buildExtractionPayload(base64Image, mimeType, true);
-    return postGenerateContent(apiKey, modelId, payloadWithThinkingOff, 18000).catch(function (err) {
-      // 任何非 API Key 錯誤的 400，皆先移除 thinkingConfig 用標準相容格式重試一次
-      if (err && err.httpStatus === 400 && !isApiKeyError(err)) {
-        var plainPayload = buildExtractionPayload(base64Image, mimeType, false);
-        return postGenerateContent(apiKey, modelId, plainPayload, 18000);
+  function invokeWithCompatFallback(apiKey, modelId, base64Image, mimeType, externalSignal) {
+    var modes = getPreferredThinkingModes(modelId);
+    var idx = 0;
+
+    function attempt() {
+      var mode = modes[idx++];
+      var payload = buildExtractionPayload(base64Image, mimeType, mode);
+      return postGenerateContent(apiKey, modelId, payload, 12000, externalSignal).then(
+        function (data) {
+          saveCachedThinkingMode(modelId, mode);
+          return data;
+        },
+        function (err) {
+          if (err && err.isCancelled) throw err;
+          if (err && err.httpStatus === 400 && !isApiKeyError(err) && idx < modes.length) {
+            return attempt();
+          }
+          throw err;
+        }
+      );
+    }
+
+    return attempt();
+  }
+
+  /**
+   * 4.5 秒並發備援搶快執行器：
+   * - 立即送出主模型；若主模型秒回 503/429/404 則立刻無縫切換下一個模型。
+   * - 若主模型超過 4.5 秒仍未回應，自動並發派出備援模型搶跑，誰先成功即採用並取消慢的那個。
+   */
+  function runHedgedExtraction(candidates, runnerFn, hedgeDelayMs) {
+    return new Promise(function (resolve, reject) {
+      if (!candidates || candidates.length === 0) {
+        reject(new Error('無可用模型'));
+        return;
       }
-      throw err;
+
+      var settled = false;
+      var nextIdx = 0;
+      var inFlight = 0;
+      var errors = [];
+      var controllers = [];
+      var hedgeTimer = null;
+
+      function abortOthers(winnerCtrl) {
+        if (hedgeTimer) {
+          clearTimeout(hedgeTimer);
+          hedgeTimer = null;
+        }
+        for (var i = 0; i < controllers.length; i++) {
+          if (controllers[i] && controllers[i] !== winnerCtrl) {
+            try {
+              controllers[i].abort();
+            } catch (e) {
+              // ignore
+            }
+          }
+        }
+      }
+
+      function launchNext() {
+        if (settled || nextIdx >= candidates.length) return;
+        var modelId = candidates[nextIdx++];
+        var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        controllers.push(ctrl);
+        inFlight++;
+
+        runnerFn(modelId, ctrl ? ctrl.signal : undefined).then(
+          function (result) {
+            if (settled) return;
+            settled = true;
+            abortOthers(ctrl);
+            resolve({ modelId: modelId, result: result });
+          },
+          function (err) {
+            inFlight--;
+            if (settled || (err && err.isCancelled)) return;
+
+            if (isApiKeyError(err)) {
+              settled = true;
+              abortOthers(null);
+              reject(err);
+              return;
+            }
+
+            var code = err && err.httpStatus ? err.httpStatus : err && err.isTimeout ? 'TIMEOUT' : 'ERR';
+            errors.push(modelId + ': ' + code);
+
+            if (isRetryableModelError(err) && nextIdx < candidates.length) {
+              launchNext();
+              return;
+            }
+
+            if (inFlight === 0) {
+              settled = true;
+              if (hedgeTimer) clearTimeout(hedgeTimer);
+              var finalErr = err || new Error('所有模型皆忙碌');
+              if (errors.length > 0 && finalErr.message && finalErr.message.indexOf('已嘗試') === -1) {
+                finalErr.message = finalErr.message + '（已嘗試：' + errors.join('、') + '）';
+              }
+              reject(finalErr);
+            }
+          }
+        );
+      }
+
+      launchNext();
+
+      if (candidates.length > 1) {
+        hedgeTimer = setTimeout(function () {
+          if (!settled && nextIdx < candidates.length) {
+            launchNext();
+          }
+        }, hedgeDelayMs || 4500);
+      }
     });
+  }
+
+  function buildHedgedCandidates(requestedModel, modelsList) {
+    var raw = uniqueCandidateList(requestedModel, modelsList, 6);
+    if (raw.length <= 2) return raw;
+
+    // 讓備援第 2 順位優先選取與主模型不同且具 flash-lite 的極速模型，避免同家族一起塞車
+    var primary = raw[0];
+    var rest = raw.slice(1);
+    var liteIdx = -1;
+    for (var i = 0; i < rest.length; i++) {
+      if (rest[i].toLowerCase().indexOf('flash-lite') !== -1) {
+        liteIdx = i;
+        break;
+      }
+    }
+    if (liteIdx > 0) {
+      var liteModel = rest.splice(liteIdx, 1)[0];
+      rest.unshift(liteModel);
+    }
+    return [primary].concat(rest).slice(0, 4);
   }
 
   function parseExtractionResponse(data, dateMode, apiMs, resolvedModel, availableModels) {
@@ -718,7 +904,7 @@
   }
 
   /**
-   * 呼叫 Gemini Flash 辨識進料單圖片（支援自動偵測與 404/429/503 自動切換備援模型）
+   * 呼叫 Gemini Flash 辨識進料單圖片（分代 minimal/zero thinking ＋ 4.5 秒並發備援搶快）
    */
   function analyzeDeliverySlip(params) {
     var apiKey = (params.apiKey || '').trim();
@@ -726,6 +912,7 @@
     var dateMode = params.dateMode || 'roc';
     var base64Image = params.base64Image;
     var mimeType = params.mimeType || 'image/jpeg';
+    var cachedModels = Array.isArray(params.cachedModels) ? params.cachedModels : [];
 
     if (!apiKey) {
       return Promise.reject(new Error('尚未設定 Gemini API Key，請先點擊右上角「設定 API Key」。'));
@@ -734,55 +921,54 @@
     var startedAt = performance.now();
     var discoveredModels = null;
 
-    var runOnCandidates = function (candidates) {
-      return tryModelsSequentially(candidates, function (modelId) {
-        return invokeWithCompatFallback(apiKey, modelId, base64Image, mimeType);
-      }).then(function (outcome) {
+    var runHedged = function (candidates) {
+      return runHedgedExtraction(
+        candidates,
+        function (modelId, signal) {
+          return invokeWithCompatFallback(apiKey, modelId, base64Image, mimeType, signal);
+        },
+        4500
+      ).then(function (outcome) {
         var apiMs = Math.round(performance.now() - startedAt);
         return parseExtractionResponse(outcome.result, dateMode, apiMs, outcome.modelId, discoveredModels);
       });
     };
 
+    var prepareCandidatesPromise;
     if (!requestedModel || requestedModel === 'auto') {
-      return listAvailableModels(apiKey)
-        .then(function (info) {
+      if (cachedModels.length > 0) {
+        prepareCandidatesPromise = Promise.resolve(buildHedgedCandidates(null, cachedModels));
+      } else {
+        prepareCandidatesPromise = listAvailableModels(apiKey).then(function (info) {
           discoveredModels = info.models;
-          return runOnCandidates(uniqueCandidateList(null, info.models, 8));
-        })
-        .catch(function (err) {
-          if (err && err.name === 'AbortError') {
-            throw new Error('連線逾時，請檢查網路狀態或改選較小解析度重試。');
-          }
-          if (err && err.message === 'Failed to fetch') {
-            throw new Error('無法連線至 Google Gemini API，請確認網路連線是否正常。');
+          return buildHedgedCandidates(null, info.models);
+        });
+      }
+    } else {
+      prepareCandidatesPromise = Promise.resolve(buildHedgedCandidates(requestedModel, cachedModels));
+    }
+
+    return prepareCandidatesPromise
+      .then(function (candidates) {
+        return runHedged(candidates).catch(function (err) {
+          // 若本地快取模型全部失敗且尚未查過最新清單，即時拉取一次帳號模型重試
+          if (isRetryableModelError(err) && !discoveredModels) {
+            return listAvailableModels(apiKey).then(function (info) {
+              discoveredModels = info.models;
+              var freshBackups = info.models
+                .map(function (m) {
+                  return m.id;
+                })
+                .filter(function (id) {
+                  return candidates.indexOf(id) === -1;
+                })
+                .slice(0, 3);
+              if (freshBackups.length === 0) throw err;
+              return runHedged(freshBackups);
+            });
           }
           throw err;
         });
-    }
-
-    return invokeWithCompatFallback(apiKey, requestedModel, base64Image, mimeType)
-      .then(function (data) {
-        var apiMs = Math.round(performance.now() - startedAt);
-        return parseExtractionResponse(data, dateMode, apiMs, requestedModel, discoveredModels);
-      })
-      .catch(function (err) {
-        // 若目前模型回傳 404 / 429 / 503，自動改試金鑰內其他可用的 Flash 備援模型
-        if (isRetryableModelError(err)) {
-          return listAvailableModels(apiKey).then(function (info) {
-            discoveredModels = info.models;
-            var backups = info.models
-              .map(function (m) {
-                return m.id;
-              })
-              .filter(function (id) {
-                return id !== requestedModel;
-              })
-              .slice(0, 7);
-            if (backups.length === 0) throw err;
-            return runOnCandidates(backups);
-          });
-        }
-        throw err;
       })
       .catch(function (err) {
         if (err && err.name === 'AbortError') {
@@ -845,6 +1031,7 @@
     formatLumberCrossSection: formatLumberCrossSection,
     formatLumberSpec: formatLumberSpec,
     normalizeAndMergeItems: normalizeAndMergeItems,
-    cleanVendorName: cleanVendorName
+    cleanVendorName: cleanVendorName,
+    getPreferredThinkingModes: getPreferredThinkingModes
   };
 })(window);

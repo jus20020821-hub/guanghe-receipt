@@ -10,7 +10,8 @@
     apiKey: '',
     model: 'auto',
     dateMode: 'roc',
-    maxDim: 1280
+    maxDim: 1152,
+    userPickedDim: false
   };
 
   var state = {
@@ -101,6 +102,9 @@
       if (raw) {
         var parsed = JSON.parse(raw);
         state.settings = Object.assign({}, DEFAULT_SETTINGS, parsed);
+        if (!parsed.userPickedDim && state.settings.maxDim === 1280) {
+          state.settings.maxDim = 1152;
+        }
       }
       var rawModels = localStorage.getItem(MODELS_CACHE_KEY);
       if (rawModels) {
@@ -239,7 +243,7 @@
 
     global.GuangHeImageUtils.compressAndPrepareImage(state.currentFile, {
       maxDimension: state.settings.maxDim,
-      quality: 0.82,
+      quality: 0.78,
       rotationDeg: state.rotationDeg
     })
       .then(function (prepared) {
@@ -282,6 +286,7 @@
           apiKey: state.settings.apiKey,
           model: state.settings.model,
           dateMode: state.settings.dateMode,
+          cachedModels: state.cachedModels,
           base64Image: prepared.base64,
           mimeType: prepared.mimeType
         }).then(function (result) {
@@ -319,9 +324,10 @@
               totalSec + 's'
             );
           } else {
+            var modelNote = result.resolvedModel ? '（' + result.resolvedModel + '）' : '';
             setStatus(
               'success',
-              '辨識完成！已自動填入「' + (result.vendorName || '未識別廠商') + '」共 ' + count + ' 筆明細。',
+              '辨識完成！已自動填入「' + (result.vendorName || '未識別廠商') + '」共 ' + count + ' 筆明細' + modelNote + '。',
               totalSec + 's'
             );
           }
@@ -353,7 +359,7 @@
     ui.btnToggleKey.textContent = '顯示';
     populateModelSelect(state.cachedModels, state.settings.model || 'auto');
     ui.selectDateMode.value = state.settings.dateMode || 'roc';
-    ui.selectMaxDim.value = String(state.settings.maxDim || 1280);
+    ui.selectMaxDim.value = String(state.settings.maxDim || 1152);
     ui.testResult.classList.add('hidden');
     ui.settingsModal.classList.remove('hidden');
     setTimeout(function () {
@@ -370,7 +376,8 @@
     state.settings.apiKey = ui.inputApiKey.value.trim();
     state.settings.model = ui.selectModel.value || 'auto';
     state.settings.dateMode = ui.selectDateMode.value;
-    state.settings.maxDim = parseInt(ui.selectMaxDim.value, 10) || 1280;
+    state.settings.maxDim = parseInt(ui.selectMaxDim.value, 10) || 1152;
+    state.settings.userPickedDim = true;
     saveSettingsToStorage();
     closeSettingsModal();
 
