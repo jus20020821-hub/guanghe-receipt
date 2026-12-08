@@ -11,12 +11,14 @@
     model: 'auto',
     dateMode: 'roc',
     maxDim: 1152,
-    userPickedDim: false
+    userPickedDim: false,
+    cropBeforeScan: false
   };
 
   var state = {
     settings: Object.assign({}, DEFAULT_SETTINGS),
     cachedModels: [],
+    originalFile: null,
     currentFile: null,
     rotationDeg: 0,
     lastPrepared: null,
@@ -37,6 +39,7 @@
     ui.dropZone = document.getElementById('drop-zone');
     ui.inputCamera = document.getElementById('input-camera');
     ui.inputFile = document.getElementById('input-file');
+    ui.chkCropBeforeScan = document.getElementById('chk-crop-before-scan');
 
     ui.statusBanner = document.getElementById('status-banner');
     ui.statusSpinner = document.getElementById('status-spinner');
@@ -47,11 +50,25 @@
     ui.previewImageWrap = document.getElementById('preview-image-wrap');
     ui.previewImage = document.getElementById('preview-image');
     ui.compressionMeta = document.getElementById('compression-meta');
+    ui.btnCrop = document.getElementById('btn-crop');
     ui.btnRotate = document.getElementById('btn-rotate');
     ui.btnRescan = document.getElementById('btn-rescan');
 
+    ui.btnLearnVendor = document.getElementById('btn-learn-vendor');
     ui.btnAddRow = document.getElementById('btn-add-row');
     ui.btnClearForm = document.getElementById('btn-clear-form');
+
+    ui.vendorRuleModal = document.getElementById('vendor-rule-modal');
+    ui.btnCloseVendorRule = document.getElementById('btn-close-vendor-rule');
+    ui.btnCancelVendorRule = document.getElementById('btn-cancel-vendor-rule');
+    ui.btnSaveVendorRule = document.getElementById('btn-save-vendor-rule');
+    ui.inputRuleVendor = document.getElementById('input-rule-vendor');
+    ui.inputRuleKeyword = document.getElementById('input-rule-keyword');
+    ui.selectRuleCategory = document.getElementById('select-rule-category');
+    ui.inputRuleSample = document.getElementById('input-rule-sample');
+    ui.inputRuleNote = document.getElementById('input-rule-note');
+    ui.vendorRuleNotice = document.getElementById('vendor-rule-notice');
+    ui.vendorRulesList = document.getElementById('vendor-rules-list');
 
     ui.settingsModal = document.getElementById('settings-modal');
     ui.btnCloseSettings = document.getElementById('btn-close-settings');
@@ -118,6 +135,9 @@
       state.cachedModels = [];
     }
     populateModelSelect(state.cachedModels, state.settings.model);
+    if (ui.chkCropBeforeScan) {
+      ui.chkCropBeforeScan.checked = Boolean(state.settings.cropBeforeScan);
+    }
     updateApiStatusUI();
   }
 
@@ -221,6 +241,25 @@
     }, 100);
   }
 
+  function openCropperForFile(sourceFile) {
+    if (!sourceFile || !global.GuangHeCropper) {
+      processCurrentFile(true);
+      return;
+    }
+    global.GuangHeCropper.open(sourceFile, {
+      onConfirm: function (croppedBlob) {
+        state.currentFile = croppedBlob;
+        state.rotationDeg = 0;
+        processCurrentFile(true);
+      },
+      onSkip: function () {
+        state.currentFile = sourceFile;
+        state.rotationDeg = 0;
+        processCurrentFile(true);
+      }
+    });
+  }
+
   function handleIncomingFile(file, shouldScan) {
     var isImageMime = file && file.type && file.type.indexOf('image/') === 0;
     var isImageExt = file && file.name && /\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name);
@@ -228,9 +267,15 @@
       setStatus('error', '請上傳圖片格式（JPG、PNG、WebP）的進料單照片。', '');
       return;
     }
+    state.originalFile = file;
     state.currentFile = file;
     state.rotationDeg = 0;
-    processCurrentFile(shouldScan !== false);
+
+    if (shouldScan !== false && state.settings.cropBeforeScan && global.GuangHeCropper) {
+      openCropperForFile(file);
+    } else {
+      processCurrentFile(shouldScan !== false);
+    }
   }
 
   function processCurrentFile(runAI) {
@@ -324,10 +369,13 @@
               totalSec + 's'
             );
           } else {
-            var modelNote = result.resolvedModel ? '（' + result.resolvedModel + '）' : '';
+            var extras = [];
+            if (result.matchedRule) extras.push('已套用廠商規則');
+            if (result.resolvedModel) extras.push(result.resolvedModel);
+            var extraNote = extras.length > 0 ? '（' + extras.join('｜') + '）' : '';
             setStatus(
               'success',
-              '辨識完成！已自動填入「' + (result.vendorName || '未識別廠商') + '」共 ' + count + ' 筆明細' + modelNote + '。',
+              '辨識完成！已自動填入「' + (result.vendorName || '未識別廠商') + '」共 ' + count + ' 筆明細' + extraNote + '。',
               totalSec + 's'
             );
           }
@@ -603,6 +651,126 @@
     }
   }
 
+  function renderVendorRulesList() {
+    if (!ui.vendorRulesList || !global.GuangHeVendorRules) return;
+    var rules = global.GuangHeVendorRules.getAllRules();
+    ui.vendorRulesList.innerHTML = '';
+
+    rules.forEach(function (r) {
+      var row = document.createElement('div');
+      row.className = 'vendor-rule-item';
+
+      var main = document.createElement('div');
+      main.className = 'vendor-rule-item-main';
+
+      var title = document.createElement('div');
+      title.className = 'vendor-rule-title';
+      var strong = document.createElement('strong');
+      strong.textContent = r.vendorName;
+      title.appendChild(strong);
+
+      var catBadge = document.createElement('span');
+      catBadge.className = 'badge ' + (r.defaultCategory ? 'badge-success' : 'badge-neutral');
+      catBadge.textContent = r.defaultCategory ? '固定：' + r.defaultCategory : '混合品項';
+      title.appendChild(catBadge);
+
+      if (r.builtin) {
+        var bBadge = document.createElement('span');
+        bBadge.className = 'badge badge-neutral';
+        bBadge.textContent = '系統內建';
+        title.appendChild(bBadge);
+      }
+
+      var meta = document.createElement('div');
+      meta.className = 'vendor-rule-meta';
+      var parts = ['關鍵字：「' + r.matchKeyword + '」'];
+      if (r.sampleSpec) parts.push('範例：' + r.sampleSpec);
+      if (r.note) parts.push('提醒：' + r.note);
+      meta.textContent = parts.join('｜');
+
+      main.appendChild(title);
+      main.appendChild(meta);
+      row.appendChild(main);
+
+      if (!r.builtin) {
+        var delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-sm btn-danger-ghost';
+        delBtn.textContent = '刪除';
+        delBtn.addEventListener('click', function () {
+          global.GuangHeVendorRules.deleteRule(r.id);
+          renderVendorRulesList();
+          showVendorRuleNotice('ok', '✓ 已移除「' + r.vendorName + '」自訂規則。');
+        });
+        row.appendChild(delBtn);
+      }
+
+      ui.vendorRulesList.appendChild(row);
+    });
+  }
+
+  function showVendorRuleNotice(type, text) {
+    if (!ui.vendorRuleNotice) return;
+    ui.vendorRuleNotice.classList.remove('hidden', 'ok', 'fail');
+    ui.vendorRuleNotice.classList.add(type);
+    ui.vendorRuleNotice.textContent = text;
+  }
+
+  function openVendorRuleModal() {
+    var snap = global.GuangHeForm && global.GuangHeForm.getFormSnapshot ? global.GuangHeForm.getFormSnapshot() : {};
+    var existing =
+      snap.vendorName && global.GuangHeVendorRules
+        ? global.GuangHeVendorRules.findMatchingRule(snap.vendorName)
+        : null;
+
+    ui.inputRuleVendor.value = snap.vendorName || '';
+    ui.inputRuleKeyword.value = existing
+      ? existing.matchKeyword
+      : global.GuangHeVendorRules && snap.vendorName
+      ? global.GuangHeVendorRules.deriveKeyword(snap.vendorName)
+      : '';
+    ui.selectRuleCategory.value = snap.dominantCategory || (existing && existing.defaultCategory) || '木料';
+
+    var sampleText = (snap.sampleItems || [])
+      .slice(0, 2)
+      .map(function (it) {
+        return it.spec + (it.quantity ? ' (' + it.quantity + ')' : '');
+      })
+      .filter(Boolean)
+      .join('、');
+    ui.inputRuleSample.value = sampleText || (existing ? existing.sampleSpec : '');
+    ui.inputRuleNote.value = existing ? existing.note : '';
+
+    ui.vendorRuleNotice.classList.add('hidden');
+    renderVendorRulesList();
+    ui.vendorRuleModal.classList.remove('hidden');
+  }
+
+  function closeVendorRuleModal() {
+    if (ui.vendorRuleModal) ui.vendorRuleModal.classList.add('hidden');
+  }
+
+  function handleSaveVendorRule() {
+    if (!global.GuangHeVendorRules) return;
+    try {
+      global.GuangHeVendorRules.upsertRule({
+        vendorName: ui.inputRuleVendor.value,
+        matchKeyword: ui.inputRuleKeyword.value,
+        defaultCategory: ui.selectRuleCategory.value,
+        lockCategory: Boolean(ui.selectRuleCategory.value),
+        sampleSpec: ui.inputRuleSample.value,
+        note: ui.inputRuleNote.value
+      });
+      renderVendorRulesList();
+      showVendorRuleNotice(
+        'ok',
+        '✓ 已記住「' + ui.inputRuleVendor.value.trim() + '」專屬規則！下次不論用哪個模型辨識都會自動套用。'
+      );
+    } catch (err) {
+      showVendorRuleNotice('fail', '✕ ' + (err && err.message ? err.message : '儲存失敗'));
+    }
+  }
+
   function handleRotateAccessKey() {
     if (!window.confirm('確定要產生新的專屬密鑰嗎？\n舊的分享連結與已登入的手機都會立刻失效，需要重新掃描新的 QR Code。')) {
       return;
@@ -689,6 +857,19 @@
       }
     });
 
+    if (ui.chkCropBeforeScan) {
+      ui.chkCropBeforeScan.addEventListener('change', function () {
+        state.settings.cropBeforeScan = ui.chkCropBeforeScan.checked;
+        saveSettingsToStorage();
+      });
+    }
+
+    ui.btnCrop.addEventListener('click', function () {
+      var src = state.originalFile || state.currentFile;
+      if (!src || state.isScanning) return;
+      openCropperForFile(src);
+    });
+
     ui.btnRotate.addEventListener('click', function () {
       if (!state.currentFile || state.isScanning) return;
       state.rotationDeg = (state.rotationDeg + 90) % 360;
@@ -739,6 +920,14 @@
     ui.btnApiStatus.addEventListener('click', openSettingsModal);
     ui.btnDemo.addEventListener('click', loadDemoData);
     ui.btnPrint.addEventListener('click', handlePrint);
+    ui.btnLearnVendor.addEventListener('click', openVendorRuleModal);
+    ui.btnCloseVendorRule.addEventListener('click', closeVendorRuleModal);
+    ui.btnCancelVendorRule.addEventListener('click', closeVendorRuleModal);
+    ui.btnSaveVendorRule.addEventListener('click', handleSaveVendorRule);
+    ui.vendorRuleModal.addEventListener('click', function (e) {
+      if (e.target === ui.vendorRuleModal) closeVendorRuleModal();
+    });
+
     ui.btnAddRow.addEventListener('click', function () {
       global.GuangHeForm.addRow();
     });
@@ -775,6 +964,8 @@
       if (e.key === 'Escape') {
         closeSettingsModal();
         closeMobileModal();
+        closeVendorRuleModal();
+        if (global.GuangHeCropper) global.GuangHeCropper.close();
         ui.lightboxModal.classList.add('hidden');
       }
     });

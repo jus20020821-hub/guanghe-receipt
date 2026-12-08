@@ -180,11 +180,48 @@
     return parts.join('_');
   }
 
+  function getFormSnapshot() {
+    var vendorName = (els.vendorName.value || '').trim();
+    var rows = els.tbody ? els.tbody.querySelectorAll('tr') : [];
+    var sampleItems = [];
+    var catCounts = {};
+
+    for (var i = 0; i < rows.length; i++) {
+      var select = rows[i].querySelector('select');
+      var inputs = rows[i].querySelectorAll('input');
+      var cat = select ? select.value.trim() : '';
+      var spec = inputs[0] ? inputs[0].value.trim() : '';
+      var qty = inputs[1] ? inputs[1].value.trim() : '';
+      if (cat || spec || qty) {
+        if (cat) catCounts[cat] = (catCounts[cat] || 0) + 1;
+        if (sampleItems.length < 3 && (spec || qty)) {
+          sampleItems.push({ category: cat, spec: spec, quantity: qty });
+        }
+      }
+    }
+
+    var dominantCategory = '';
+    var maxCount = 0;
+    Object.keys(catCounts).forEach(function (k) {
+      if (catCounts[k] > maxCount) {
+        maxCount = catCounts[k];
+        dominantCategory = k;
+      }
+    });
+
+    return {
+      vendorName: vendorName,
+      dominantCategory: dominantCategory,
+      sampleItems: sampleItems
+    };
+  }
+
   global.GuangHeForm = {
     init: init,
     fillFromRecognition: fillFromRecognition,
     addRow: addRow,
     clearForm: clearForm,
-    buildSuggestedFilename: buildSuggestedFilename
+    buildSuggestedFilename: buildSuggestedFilename,
+    getFormSnapshot: getFormSnapshot
   };
 })(window);

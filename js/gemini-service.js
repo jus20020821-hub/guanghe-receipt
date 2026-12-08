@@ -8,63 +8,62 @@
   var API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/';
   var API_MODELS_BASE = API_ROOT + 'models/';
 
-  var EXTRACTION_PROMPT = [
-    '你是台灣「廣合木業有限公司」進料單辨識專家，請辨識最上層完整單據（忽略背景重疊單據）並輸出 JSON。',
-    '1. vendorName：抬頭出貨廠商名稱，去除尾端「出貨單/送貨單/進料單」，絕不填客戶「廣合」。',
-    '2. receiptDate：單據日期純數字 year/month/day（民國年照實填，無日期填 ""）。',
-    '3. items：每行貨品一筆；忽略空白行、劃線、總計/合計、單價、總價、船號、材積、品牌(巴/IN/M)、級數(#2/#3)與簽收人。',
-    '   - category 必選其一："釘子"(FC/FS/CN/ST捲釘排釘鐵釘，箱/盒)、"合板"(夾板/合板/3分4分6分/4*8/mm，片/張)、"木料"(長寬厚角材板材，木業/木材廠)。',
-    '   - 若為木料：lumberLength填「長」(台尺如13.1/16)、lumberWidth填「寬」(台寸如2.5/3/4.6)、lumberThickness填「厚」(台寸如2/3/1.25)、lumberBundles優先填「件」純數字(無件欄填"")。非木料四欄皆填""。',
-    '   - spec：型號或規格（不含品牌/級數）；quantity：數量含單位（木料有件欄優先填如4件）；confidence："high"/"medium"/"low"。'
+  var BASE_EXTRACTION_PROMPT = [
+    '你是台灣「廣合木業有限公司」進料單辨識專家，只辨識最上層完整單據（忽略背景重疊單據）並輸出極簡 JSON：',
+    '- v：抬頭出貨廠商名，去除尾端「出貨單/送貨單/進料單」，絕不填客戶「廣合」。',
+    '- d：單據日期純數字 y/m/d（民國年照實填，無填""）。',
+    '- i：每行貨品一筆；忽略空白行、劃線、總計/合計、單價、總價、船號、材積、品牌(巴/IN/M)、級數(#2/#3)與簽收人：',
+    '  • c 必選："釘子"(FC/FS/CN/ST捲釘排釘鐵釘，箱/盒)、"合板"(夾板/合板/3分4分6分/4*8/mm，片/張)、"木料"(長寬厚角材板材，木業/木材廠)。',
+    '  • 若為木料：L填長(台尺如13.1/16)、W填寬(台寸如2.5/3/4.6)、T填厚(台寸如2/3/1.25)、B優先填「件」純數字(無件欄填"")，且有填L/W/T時s填""即可加速！非木料L/W/T/B全填""。',
+    '  • s：釘子/合板型號規格（不含品牌/級數）；q：數量含單位（木料有件欄優先如4件）；f：清晰"h"/略糊"m"/難認"l"。'
   ].join('\n');
+
+  function buildPromptText() {
+    var hints =
+      global.GuangHeVendorRules && typeof global.GuangHeVendorRules.buildPromptHints === 'function'
+        ? global.GuangHeVendorRules.buildPromptHints()
+        : '';
+    return hints ? BASE_EXTRACTION_PROMPT + '\n' + hints : BASE_EXTRACTION_PROMPT;
+  }
 
   var RESPONSE_SCHEMA = {
     type: 'OBJECT',
     properties: {
-      vendorName: { type: 'STRING' },
-      receiptDate: {
+      v: { type: 'STRING' },
+      d: {
         type: 'OBJECT',
         properties: {
-          year: { type: 'STRING' },
-          month: { type: 'STRING' },
-          day: { type: 'STRING' }
+          y: { type: 'STRING' },
+          m: { type: 'STRING' },
+          d: { type: 'STRING' }
         },
-        required: ['year', 'month', 'day']
+        required: ['y', 'm', 'd']
       },
-      items: {
+      i: {
         type: 'ARRAY',
         items: {
           type: 'OBJECT',
           properties: {
-            category: {
+            c: {
               type: 'STRING',
               enum: ['木料', '釘子', '合板']
             },
-            spec: { type: 'STRING' },
-            quantity: { type: 'STRING' },
-            lumberLength: { type: 'STRING' },
-            lumberWidth: { type: 'STRING' },
-            lumberThickness: { type: 'STRING' },
-            lumberBundles: { type: 'STRING' },
-            confidence: {
+            s: { type: 'STRING' },
+            q: { type: 'STRING' },
+            L: { type: 'STRING' },
+            W: { type: 'STRING' },
+            T: { type: 'STRING' },
+            B: { type: 'STRING' },
+            f: {
               type: 'STRING',
-              enum: ['high', 'medium', 'low']
+              enum: ['h', 'm', 'l']
             }
           },
-          required: [
-            'category',
-            'spec',
-            'quantity',
-            'lumberLength',
-            'lumberWidth',
-            'lumberThickness',
-            'lumberBundles',
-            'confidence'
-          ]
+          required: ['c', 's', 'q', 'L', 'W', 'T', 'B', 'f']
         }
       }
     },
-    required: ['vendorName', 'receiptDate', 'items']
+    required: ['v', 'd', 'i']
   };
 
   var EXCLUDED_KEYWORDS = [
@@ -288,6 +287,8 @@
             for (var i = 0; i < EXCLUDED_KEYWORDS.length; i++) {
               if (id.indexOf(EXCLUDED_KEYWORDS[i]) !== -1) return false;
             }
+            // 排除慢速 Pro 模型，自動選取清單只保留極速 Flash / Flash-Lite 系列
+            if (id.indexOf('-pro') !== -1 && id.indexOf('flash') === -1) return false;
             return true;
           })
           .map(function (m) {
@@ -497,27 +498,42 @@
     return ra <= rb ? a : b;
   }
 
-  function normalizeAndMergeItems(rawItems) {
+  function expandConfidence(val) {
+    if (val === 'l' || val === 'low') return 'low';
+    if (val === 'm' || val === 'medium') return 'medium';
+    return 'high';
+  }
+
+  function normalizeAndMergeItems(rawItems, lockedCategory) {
     if (!Array.isArray(rawItems)) return [];
 
     var normalized = rawItems
       .filter(function (item) {
-        return item && (item.spec || item.quantity || item.lumberLength || item.lumberBundles);
+        if (!item) return false;
+        return Boolean(
+          item.s || item.spec || item.q || item.quantity || item.L || item.lumberLength || item.B || item.lumberBundles
+        );
       })
       .map(function (item) {
-        var cat = sanitizeCategory(item.category);
-        var spec = String(item.spec || '').trim();
-        var qty = String(item.quantity || '').trim();
-        var conf = item.confidence || 'high';
+        var rawCat = lockedCategory || item.c || item.category;
+        var cat = sanitizeCategory(rawCat);
+        var spec = String(item.s !== undefined ? item.s : item.spec || '').trim();
+        var qty = String(item.q !== undefined ? item.q : item.quantity || '').trim();
+        var conf = expandConfidence(item.f !== undefined ? item.f : item.confidence);
+
+        var rawL = item.L !== undefined ? item.L : item.lumberLength;
+        var rawW = item.W !== undefined ? item.W : item.lumberWidth;
+        var rawT = item.T !== undefined ? item.T : item.lumberThickness;
+        var rawB = item.B !== undefined ? item.B : item.lumberBundles;
 
         if (cat === '木料') {
-          var formattedSpec = formatLumberSpec(item.lumberLength, item.lumberWidth, item.lumberThickness);
+          var formattedSpec = formatLumberSpec(rawL, rawW, rawT);
           if (formattedSpec) {
             spec = formattedSpec;
           } else {
             spec = spec.replace(/[×*X]/g, 'x').replace(/\s+/g, '');
           }
-          var bundles = parsePositiveNumber(item.lumberBundles);
+          var bundles = parsePositiveNumber(rawB);
           if (isFinite(bundles)) {
             qty = formatCleanNum(bundles) + '件';
           }
@@ -711,7 +727,7 @@
         {
           role: 'user',
           parts: [
-            { text: EXTRACTION_PROMPT },
+            { text: buildPromptText() },
             {
               inlineData: {
                 mimeType: mimeType,
@@ -889,14 +905,35 @@
       parsed = JSON.parse(cleaned);
     }
 
-    var items = normalizeAndMergeItems(parsed.items);
-    var normalizedReceiptDate = normalizeDate(parsed.receiptDate, dateMode);
+    var rawVendor = parsed.v !== undefined ? parsed.v : parsed.vendorName;
+    var vendorName = cleanVendorName(rawVendor);
+
+    var rawDateSrc = parsed.d || parsed.receiptDate || {};
+    var normalizedReceiptDate = normalizeDate(
+      {
+        year: rawDateSrc.y !== undefined ? rawDateSrc.y : rawDateSrc.year,
+        month: rawDateSrc.m !== undefined ? rawDateSrc.m : rawDateSrc.month,
+        day: rawDateSrc.d !== undefined ? rawDateSrc.d : rawDateSrc.day
+      },
+      dateMode
+    );
+
+    var matchedRule =
+      global.GuangHeVendorRules && typeof global.GuangHeVendorRules.findMatchingRule === 'function'
+        ? global.GuangHeVendorRules.findMatchingRule(vendorName)
+        : null;
+    var lockedCategory =
+      matchedRule && matchedRule.lockCategory && matchedRule.defaultCategory ? matchedRule.defaultCategory : '';
+
+    var rawItems = Array.isArray(parsed.i) ? parsed.i : parsed.items;
+    var items = normalizeAndMergeItems(rawItems, lockedCategory);
 
     return {
-      vendorName: cleanVendorName(parsed.vendorName),
+      vendorName: vendorName,
       receiptDate: normalizedReceiptDate,
       orderDate: computeOrderDate(normalizedReceiptDate, 3),
       items: items,
+      matchedRule: matchedRule ? matchedRule.vendorName : null,
       apiDurationMs: apiMs,
       resolvedModel: resolvedModel,
       availableModels: availableModels || null

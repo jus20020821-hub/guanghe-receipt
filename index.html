@@ -9,8 +9,8 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/style.css?v=11" />
-  <link rel="stylesheet" href="css/print-form.css?v=11" />
+  <link rel="stylesheet" href="css/style.css?v=12" />
+  <link rel="stylesheet" href="css/print-form.css?v=12" />
 </head>
 <body>
   <!-- 專屬連結／通行碼鎖定畫面 -->
@@ -106,6 +106,11 @@
           <input type="file" id="input-file" accept="image/*" hidden />
         </div>
 
+        <label class="crop-toggle-row" for="chk-crop-before-scan">
+          <input type="checkbox" id="chk-crop-before-scan" />
+          <span>上傳後先框選裁切表格（過濾背景與重疊單據，辨識更快）</span>
+        </label>
+
         <!-- 辨識狀態條 -->
         <div id="status-banner" class="status-banner hidden" role="status" aria-live="polite">
           <div class="status-banner-main">
@@ -121,6 +126,13 @@
         <div class="card-header">
           <h2>原圖對照核對</h2>
           <div class="preview-tools">
+            <button type="button" id="btn-crop" class="btn-icon" title="框選表格區域後重新辨識">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"></path>
+                <path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"></path>
+              </svg>
+              <span>裁切重認</span>
+            </button>
             <button type="button" id="btn-rotate" class="btn-icon" title="旋轉 90 度">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="23 4 23 10 17 10"></polyline>
@@ -177,6 +189,7 @@
           <span class="toolbar-hint">點擊表格任一格即可直接修改</span>
         </div>
         <div class="form-toolbar-actions">
+          <button type="button" id="btn-learn-vendor" class="btn btn-sm btn-secondary" title="記住目前這家廠商的品名分類與規格習慣，讓所有 AI 模型下次更精準">記住廠商規則</button>
           <button type="button" id="btn-add-row" class="btn btn-sm btn-outline">+ 新增一列</button>
           <button type="button" id="btn-clear-form" class="btn btn-sm btn-danger-ghost">清空表單</button>
         </div>
@@ -455,6 +468,87 @@
     </div>
   </div>
 
+  <!-- 快速框選裁切彈窗 -->
+  <div id="crop-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="crop-modal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="crop-modal-title">框選單據表格（去背景加速辨識）</h2>
+        <button type="button" id="btn-close-crop" class="btn-close" aria-label="關閉視窗">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="mobile-intro">拖曳橘色圓點調整範圍，或在畫面上直接拉出要辨識的單據範圍（建議包含抬頭廠商名、日期與明細表格）。</p>
+        <div class="crop-canvas-wrap">
+          <canvas id="crop-canvas"></canvas>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-crop-reset" class="btn btn-sm btn-outline">重設全圖</button>
+        <div class="modal-footer-right">
+          <button type="button" id="btn-crop-skip" class="btn btn-ghost">不裁切直接辨識</button>
+          <button type="button" id="btn-crop-confirm" class="btn btn-amber">裁切並極速辨識</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 廠商規則記憶（後天學習）彈窗 -->
+  <div id="vendor-rule-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="vendor-rule-modal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="vendor-rule-modal-title">廠商規則記憶庫（適用所有 AI 模型）</h2>
+        <button type="button" id="btn-close-vendor-rule" class="btn-close" aria-label="關閉視窗">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="mobile-intro">
+          將修正好的廠商名稱與規則存下來後，以後不論使用哪一個 Gemini 模型（包含 <code>3.5 Flash-Lite</code>），只要拍到這家廠商都會自動套用規則並鎖定品名分類！
+        </p>
+
+        <div class="form-field-row">
+          <div class="form-field">
+            <label for="input-rule-vendor">廠商名稱</label>
+            <input type="text" id="input-rule-vendor" placeholder="例如：大順合板有限公司" autocomplete="off" />
+          </div>
+          <div class="form-field">
+            <label for="input-rule-keyword">比對關鍵字（選填，留空自動取簡稱）</label>
+            <input type="text" id="input-rule-keyword" placeholder="例如：大順" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="form-field-row">
+          <div class="form-field">
+            <label for="select-rule-category">固定品名分類（辨識後自動強制套用）</label>
+            <select id="select-rule-category">
+              <option value="木料">固定歸類為「木料」</option>
+              <option value="釘子">固定歸類為「釘子」</option>
+              <option value="合板">固定歸類為「合板」</option>
+              <option value="">不強制（該廠商同時有多種品項）</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="input-rule-sample">規格／數量範例（已自動帶入表單）</label>
+            <input type="text" id="input-rule-sample" placeholder="例如：4x8 3分 (20片)" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="input-rule-note">給 AI 的額外判別提醒（選填，一句話即可）</label>
+          <input type="text" id="input-rule-note" placeholder="例如：數量看「片數」不看棧板數，忽略備註與單價" autocomplete="off" />
+        </div>
+
+        <div id="vendor-rule-notice" class="test-result hidden"></div>
+
+        <div class="vendor-rules-section">
+          <h3 class="vendor-rules-heading">目前已記住的廠商規則</h3>
+          <div id="vendor-rules-list" class="vendor-rules-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-cancel-vendor-rule" class="btn btn-ghost">關閉</button>
+        <button type="button" id="btn-save-vendor-rule" class="btn btn-primary">儲存這筆廠商規則</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 原圖放大檢視燈箱 -->
   <div id="lightbox-modal" class="lightbox-backdrop hidden no-print" role="dialog" aria-modal="true" aria-label="進料單原圖放大檢視">
     <button type="button" id="btn-close-lightbox" class="lightbox-close" aria-label="關閉放大檢視">&times;</button>
@@ -462,11 +556,13 @@
   </div>
 
   <!-- 模組腳本（相容 file:// 與 http(s)://） -->
-  <script src="js/auth-gate.js?v=11"></script>
-  <script src="js/image-utils.js?v=11"></script>
-  <script src="js/gemini-service.js?v=11"></script>
-  <script src="js/form-controller.js?v=11"></script>
-  <script src="js/qrcode.js?v=11"></script>
-  <script src="js/app.js?v=11"></script>
+  <script src="js/auth-gate.js?v=12"></script>
+  <script src="js/vendor-rules.js?v=12"></script>
+  <script src="js/crop-modal.js?v=12"></script>
+  <script src="js/image-utils.js?v=12"></script>
+  <script src="js/gemini-service.js?v=12"></script>
+  <script src="js/form-controller.js?v=12"></script>
+  <script src="js/qrcode.js?v=12"></script>
+  <script src="js/app.js?v=12"></script>
 </body>
 </html>
