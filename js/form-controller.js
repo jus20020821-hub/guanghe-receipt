@@ -96,9 +96,28 @@
     }
   }
 
+  function syncOrderDateFromReceipt() {
+    if (!global.GuangHeGemini || typeof global.GuangHeGemini.computeOrderDate !== 'function') return;
+    var y = (els.receiptYear.value || '').trim();
+    var m = (els.receiptMonth.value || '').trim();
+    var d = (els.receiptDay.value || '').trim();
+    if (!y || !m || !d) return;
+    var order = global.GuangHeGemini.computeOrderDate({ year: y, month: m, day: d }, 3);
+    if (order && order.year && order.month && order.day) {
+      els.orderYear.value = order.year;
+      els.orderMonth.value = order.month;
+      els.orderDay.value = order.day;
+    }
+  }
+
   function init() {
     cacheElements();
     renderRows([]);
+    [els.receiptYear, els.receiptMonth, els.receiptDay].forEach(function (inputEl) {
+      if (inputEl) {
+        inputEl.addEventListener('input', syncOrderDateFromReceipt);
+      }
+    });
   }
 
   function fillFromRecognition(result) {
@@ -109,6 +128,16 @@
     els.receiptYear.value = date.year || '';
     els.receiptMonth.value = date.month || '';
     els.receiptDay.value = date.day || '';
+
+    var orderDate =
+      data.orderDate ||
+      (global.GuangHeGemini && typeof global.GuangHeGemini.computeOrderDate === 'function'
+        ? global.GuangHeGemini.computeOrderDate(date, 3)
+        : null) ||
+      {};
+    els.orderYear.value = orderDate.year || '';
+    els.orderMonth.value = orderDate.month || '';
+    els.orderDay.value = orderDate.day || '';
 
     renderRows(data.items || []);
   }

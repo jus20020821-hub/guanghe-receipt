@@ -2,7 +2,7 @@
  * 廣合木業｜Service Worker（網路優先 Network-First）
  * 只要本機 d:\TEST 有任何修改，手機重整立刻拿到最新版；僅離線時退回快取。
  */
-const CACHE_NAME = 'guanghe-ai-receipt-v9';
+const CACHE_NAME = 'guanghe-ai-receipt-v10';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
